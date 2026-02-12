@@ -4,65 +4,98 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Patient;
+use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class PatientController extends Controller
 {
-    public function index()
-{
-    $patients = Patient::with('consultations')->get();
-
-    return response()->json([
-        'patients' => $patients
-    ]);
-}
     /**
-     * Créer un patient + QR code
+     * Liste des patients (médecin)
+     */
+    public function index()
+    {
+        $patients = Patient::with('consultations')->get();
+
+        return response()->json([
+            'patients' => $patients
+        ]);
+    }
+
+    /**
+     * 🔐 Création d’un patient + compte utilisateur
      */
     public function store(Request $request)
     {
-        // Validation
         $validated = $request->validate([
             'first_name' => 'required|string|max:255',
             'last_name'  => 'required|string|max:255',
+            'email'      => 'required|email|unique:users,email',
+            'password'   => 'required|min:6',
             'birth_date' => 'nullable|date',
             'gender'     => 'nullable|string|max:20',
             'contact'    => 'nullable|string|max:50',
         ]);
 
-        // Génération du token QR
-        $validated['qr_code'] = Str::uuid();
+        /* -------------------------
+           1️⃣ Création du compte USER
+        -------------------------- */
+        $user = User::create([
+            'name'     => $validated['first_name'].' '.$validated['last_name'],
+            'email'    => $validated['email'],
+            'password' => Hash::make($validated['password']),
+            'role'     => 'patient',
+        ]);
 
-        // Création du patient
-        $patient = Patient::create($validated);
+        /* -------------------------
+           2️⃣ Création du PATIENT
+        -------------------------- */
+        $patient = Patient::create([
+            'first_name' => $validated['first_name'],
+            'last_name'  => $validated['last_name'],
+            'birth_date' => $validated['birth_date'] ?? null,
+            'gender'     => $validated['gender'] ?? null,
+            'contact'    => $validated['contact'] ?? null,
+            'qr_code'    => Str::uuid(),
+            'user_id'    => $user->id,
+        ]);
 
-        // Génération du QR code image (base64)
-        $qrImage = base64_encode(QrCode::format('png')->size(200)->generate($patient->qr_code));
+        /* -------------------------
+           3️⃣ QR Code
+        -------------------------- */
+        $qrImage = base64_encode(
+            QrCode::format('png')->size(200)->generate($patient->qr_code)
+        );
 
         return response()->json([
-            'message' => 'Patient créé avec succès ✅',
+            'message' => 'Patient et compte créés avec succès ✅',
             'patient' => $patient,
+            'login' => [
+                'email' => $validated['email'],
+                'password' => '******',
+            ],
             'qr_code_image' => $qrImage
         ], 201);
     }
 
     /**
-     * Afficher un patient + consultations
+     * 👤 Patient connecté → voir son dossier
      */
-    public function show($id)
+    public function me(Request $request)
     {
-        $patient = Patient::with('consultations')->findOrFail($id);
+        $patient = Patient::where('user_id', $request->user()->id)
+            ->with('consultations')
+            ->firstOrFail();
 
         return response()->json([
-            'patient' => $patient,
-            'consultations' => $patient->consultations
+            'patient' => $patient
         ]);
     }
 
     /**
-     * Scanner le QR code et retourner le dossier
+     * 🔎 Scan QR Code
      */
     public function scanQr($token)
     {
@@ -71,13 +104,12 @@ class PatientController extends Controller
             ->first();
 
         if (!$patient) {
-            return response()->json([
-                'message' => 'Patient non trouvé ❌'
-            ], 404);
+            return response()->json(['message' => 'Patient non trouvé ❌'], 404);
         }
 
-        // Génération du QR code image pour le scanner
-        $qrImage = base64_encode(QrCode::format('png')->size(200)->generate($patient->qr_code));
+        $qrImage = base64_encode(
+            QrCode::format('png')->size(200)->generate($patient->qr_code)
+        );
 
         return response()->json([
             'patient' => $patient,

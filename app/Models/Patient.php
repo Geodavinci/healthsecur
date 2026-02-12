@@ -13,11 +13,18 @@ class Patient extends Model
         'gender',
         'contact',
         'qr_code',
+        'user_id',
     ];
 
     public function consultations()
     {
         return $this->hasMany(Consultation::class);
     }
+
+    public function user()
+{
+    return $this->belongsTo(User::class);
+}
+
 }
 

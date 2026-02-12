@@ -4,35 +4,41 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
-use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 
 class AuthController extends Controller
 {
     public function login(Request $request)
     {
-        $request->validate([
+        $credentials = $request->validate([
             'email' => 'required|email',
             'password' => 'required',
         ]);
 
-        $user = User::where('email', $request->email)->first();
-
-        if ($user && Hash::check($request->password, $user->password)) {
-            // Stocker l'utilisateur dans la session (optionnel pour refresh)
-            session(['user_id' => $user->id]);
-
+        if (!Auth::attempt($credentials)) {
             return response()->json([
-                'user' => $user
-            ]);
+                'message' => 'Identifiants invalides ❌'
+            ], 401);
         }
 
-        return response()->json(['message' => 'Identifiants invalides'], 401);
+        // Sécurité session
+        $request->session()->regenerate();
+
+        return response()->json([
+            'message' => 'Connexion réussie ✅',
+            'user' => Auth::user()
+        ]);
     }
 
     public function logout(Request $request)
     {
-        $request->session()->forget('user_id');
-        return response()->json(['message' => 'Déconnecté']);
+        Auth::logout();
+
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return response()->json([
+            'message' => 'Déconnecté avec succès 👋'
+        ]);
     }
 }

@@ -10,6 +10,12 @@ use App\Http\Controllers\Api\AuthController;
 |--------------------------------------------------------------------------
 */
 
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/patients/create-account', [PatientController::class, 'createAccount']);
+});
+
+
+Route::apiResource('patients', PatientController::class);
 
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/logout', [AuthController::class, 'logout']);
@@ -37,3 +43,9 @@ Route::delete('/consultations/{id}', [ConsultationController::class, 'destroy'])
 
 // Modifier une consultation
 Route::patch('/consultations/{id}', [ConsultationController::class, 'update']);
+
+
+Route::put('/patients/{id}', [PatientController::class, 'update']);
+
+// ✅ SUPPRIMER
+Route::delete('/patients/{id}', [PatientController::class, 'destroy']);
